@@ -64,12 +64,6 @@ public class MainActivity extends Activity {
     private Stat fullStat;
     private Stat designStat;
 
-    private TextView modelValue;
-    private TextView techValue;
-    private TextView healthDetailValue;
-    private TextView maxVoltageValue;
-    private TextView counterValue;
-
     private BarView retentionBar;
     private TextView retentionValue;
     private TextView retentionSub;
@@ -260,9 +254,6 @@ public class MainActivity extends Activity {
         designStat = stat("Design capacity", "—", "rated", p.lavender);
         root.addView(statRow(fullStat, designStat), topMargin(matchWrap(), 12));
 
-        root.addView(section("Device", p.sky), matchWrap());
-        root.addView(deviceCard(), matchWrap());
-
         root.addView(footer(), topMargin(matchWrap(), 26));
 
         scroll.addView(root, new ScrollView.LayoutParams(
@@ -305,10 +296,10 @@ public class MainActivity extends Activity {
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setPadding(dp(12), dp(4), dp(12), dp(8));
+        bar.setPadding(dp(12), dp(2), dp(12), dp(6));
 
-        tabStats = tab("Stats", 0);
-        tabSettings = tab("Settings", 1);
+        tabStats = tab("Status", R.drawable.ic_status, 0);
+        tabSettings = tab("Settings", R.drawable.ic_settings, 1);
         bar.addView(tabStats.view, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(tabSettings.view, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -316,29 +307,30 @@ public class MainActivity extends Activity {
         return outer;
     }
 
-    private Tab tab(String name, final int index) {
+    private Tab tab(String name, int iconRes, final int index) {
         Tab tab = new Tab();
 
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
         view.setGravity(Gravity.CENTER_HORIZONTAL);
-        view.setPadding(0, dp(6), 0, 0);
+        view.setPadding(0, dp(9), 0, dp(4));
         view.setClickable(true);
         view.setFocusable(true);
 
-        View indicator = new View(this);
-        LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(dp(22), dp(3));
-        indicatorParams.bottomMargin = dp(6);
-        view.addView(indicator, indicatorParams);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        icon.setColorFilter(p.overlay1);
+        view.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
 
-        TextView label = text(name, 12f, p.overlay1, true);
+        TextView label = text(name, 11f, p.overlay1, true);
+        label.setPadding(0, dp(3), 0, 0);
         view.addView(label);
 
         view.setOnClickListener(v -> showTab(index));
 
         tab.view = view;
+        tab.icon = icon;
         tab.label = label;
-        tab.indicator = indicator;
         return tab;
     }
 
@@ -362,11 +354,9 @@ public class MainActivity extends Activity {
     }
 
     private void styleTab(Tab tab, boolean active) {
-        tab.label.setTextColor(active ? p.mauve : p.overlay1);
-        GradientDrawable indicator = new GradientDrawable();
-        indicator.setColor(active ? p.mauve : 0x00000000);
-        indicator.setCornerRadius(dp(2));
-        tab.indicator.setBackground(indicator);
+        int color = active ? p.mauve : p.overlay1;
+        tab.label.setTextColor(color);
+        tab.icon.setColorFilter(color);
     }
 
     private View buildSettingsView() {
@@ -393,14 +383,12 @@ public class MainActivity extends Activity {
 
         settingsSection(root, "About");
         LinearLayout about = settingsCard();
-        about.addView(infoRow("Developer", "Arif Nur Rohim"));
+        about.addView(infoRow("Developer", "Arif Nurrohim"));
         settingsDivider(about);
-        about.addView(infoRow("Version", "1.1"));
+        about.addView(infoRow("Version", appVersion()));
         settingsDivider(about);
         about.addView(linkRow("Website", "arifnurrohim.my.id", CREDIT_LINK));
         root.addView(about, matchWrap());
-
-        root.addView(settingsCredit(), topMargin(matchWrap(), 18));
 
         scroll.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -443,7 +431,7 @@ public class MainActivity extends Activity {
         column.addView(text("BatteryStats preferences", 12f, p.subtext0, false),
                 topMargin(matchWrap(), 3));
 
-        TextView chip = text("v1.1", 10f, p.mauve, true);
+        TextView chip = text("v" + appVersion(), 10f, p.mauve, true);
         chip.setGravity(Gravity.CENTER);
         chip.setPadding(dp(9), dp(4), dp(9), dp(4));
         GradientDrawable chipBackground = new GradientDrawable();
@@ -577,22 +565,6 @@ public class MainActivity extends Activity {
         return row;
     }
 
-    private View settingsCredit() {
-        SpannableString credit = new SpannableString(CREDIT);
-        credit.setSpan(new ForegroundColorSpan(p.lavender), 11, credit.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        TextView view = text(credit, 12f, p.overlay1, false);
-        view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(12), dp(8), dp(12), dp(8));
-        view.setOnClickListener(v -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(CREDIT_LINK)));
-            } catch (Exception ignored) {
-            }
-        });
-        return view;
-    }
-
     private View header() {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -610,9 +582,23 @@ public class MainActivity extends Activity {
         title.setIncludeFontPadding(false);
         titles.addView(title);
 
-        String device = capitalize(Build.MANUFACTURER) + " " + Build.MODEL
-                + "  ·  Android " + Build.VERSION.RELEASE;
-        TextView subtitle = text(device, 12f, p.overlay1, false);
+        String manufacturer = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.trim();
+        String model = Build.MODEL == null ? "" : Build.MODEL.trim();
+        StringBuilder deviceInfo = new StringBuilder();
+        if (!manufacturer.isEmpty()) {
+            deviceInfo.append(capitalize(manufacturer));
+        }
+        if (!model.isEmpty()) {
+            if (deviceInfo.length() > 0) {
+                deviceInfo.append(' ');
+            }
+            deviceInfo.append(model);
+        }
+        if (deviceInfo.length() > 0) {
+            deviceInfo.append("  ·  ");
+        }
+        deviceInfo.append("Android ").append(Build.VERSION.RELEASE);
+        TextView subtitle = text(deviceInfo.toString(), 12f, p.overlay1, false);
         subtitle.setPadding(0, dp(5), 0, 0);
         titles.addView(subtitle);
 
@@ -639,7 +625,7 @@ public class MainActivity extends Activity {
 
         FrameLayout box = new FrameLayout(this);
         card.addView(box, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(238)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(196)));
 
         gauge = new GaugeView(this);
         box.addView(gauge, new FrameLayout.LayoutParams(
@@ -653,7 +639,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER));
 
-        percentView = text("—", 58f, p.text, true);
+        percentView = text("—", 46f, p.text, true);
         percentView.setGravity(Gravity.CENTER);
         percentView.setIncludeFontPadding(false);
         center.addView(percentView);
@@ -709,49 +695,6 @@ public class MainActivity extends Activity {
         card.addView(retentionSub);
 
         return card;
-    }
-
-    private View deviceCard() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(6), dp(16), dp(6));
-        card.setBackground(cardBackground());
-
-        modelValue = detailRow(card, "Battery model", 0);
-        techValue = detailRow(card, "Technology", 1);
-        healthDetailValue = detailRow(card, "Kernel health", 2);
-        maxVoltageValue = detailRow(card, "Max voltage", 3);
-        counterValue = detailRow(card, "Charge counter", 4);
-
-        return card;
-    }
-
-    private TextView detailRow(LinearLayout card, String label, int index) {
-        if (index > 0) {
-            View divider = new View(this);
-            divider.setBackgroundColor(withAlpha(p.surface1, 210));
-            card.addView(divider, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
-        }
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(12), 0, dp(12));
-
-        TextView name = text(label, 12f, p.overlay1, false);
-        row.addView(name, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView value = text("—", 13f, p.text, false);
-        value.setGravity(Gravity.END);
-        value.setSingleLine(true);
-        value.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        row.addView(value, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        card.addView(row);
-        return value;
     }
 
     private View footer() {
@@ -845,14 +788,14 @@ public class MainActivity extends Activity {
             retentionValue.setText("—");
             retentionValue.setTextColor(p.overlay1);
             retentionBar.setColors(p.overlay1, p.surface2);
-            retentionBar.setFraction(0f, true);
+            retentionBar.setFraction(0f, false);
             retentionSub.setText("Capacity data unavailable");
         } else {
             int healthColor = p.healthColor(retention);
             retentionValue.setText(String.format(Locale.US, "%.1f%%", retention));
             retentionValue.setTextColor(healthColor);
             retentionBar.setColors(healthColor, p.surface2);
-            retentionBar.setFraction((float) (retention / 100.0), true);
+            retentionBar.setFraction((float) (retention / 100.0), false);
 
             long full = Math.round(d.chargeFullUAh / 1000.0);
             long design = Math.round(d.chargeFullDesignUAh / 1000.0);
@@ -860,15 +803,6 @@ public class MainActivity extends Activity {
             retentionSub.setText(grouped(full) + " / " + grouped(design)
                     + " mAh  ·  " + grouped(lost) + " mAh lost");
         }
-
-        modelValue.setText(isBlank(d.model) ? "—" : d.model);
-        techValue.setText(isBlank(d.technology) ? "—" : capitalize(d.technology));
-        healthDetailValue.setText(isBlank(d.health) ? "—" : capitalize(d.health));
-        healthDetailValue.setTextColor(p.healthStatusColor(d.health));
-        maxVoltageValue.setText(d.maxVoltageUv > 0
-                ? String.format(Locale.US, "%.2f V", d.maxVoltageUv / 1_000_000.0) : "—");
-        counterValue.setText(d.chargeCounterUAh > 0
-                ? grouped(Math.round(d.chargeCounterUAh / 1000.0)) + " mAh" : "—");
 
         if (d.source == BatteryData.SOURCE_ROOT) {
             sourceView.setText("Battery sensors + root · refresh 2s");
@@ -1022,6 +956,16 @@ public class MainActivity extends Activity {
         return params;
     }
 
+    private String appVersion() {
+        try {
+            String version = getPackageManager()
+                    .getPackageInfo(getPackageName(), 0).versionName;
+            return version == null ? "" : version;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -1055,8 +999,8 @@ public class MainActivity extends Activity {
 
     private static final class Tab {
         LinearLayout view;
+        ImageView icon;
         TextView label;
-        View indicator;
     }
 
     private static final class Stat {

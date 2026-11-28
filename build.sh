@@ -82,7 +82,7 @@ if [ ! -f "$KS_PATH" ]; then
         -validity 10000 \
         -storepass "$STORE_PASS" \
         -keypass "$KEY_PASS" \
-        -dname "CN=Arif Nur Rohim, OU=BatteryStats, O=arifnurrohim.my.id, L=Indonesia, ST=Indonesia, C=ID" \
+        -dname "CN=Arif Nurrohim, OU=BatteryStats, O=arifnurrohim.my.id, L=Indonesia, ST=Indonesia, C=ID" \
         >/dev/null 2>&1
 fi
 
