@@ -1,0 +1,17 @@
+# Build outputs
+build/
+*.apk
+*.idsig
+
+# Signing material
+*.keystore
+*.jks
+*.p12
+*.b64
+env_BatteryStats
+env_*
+
+# Local/temporary files
+*.log
+keyinfo*.txt
+inspect/
