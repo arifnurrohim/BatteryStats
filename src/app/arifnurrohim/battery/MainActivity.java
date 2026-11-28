@@ -20,6 +20,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -37,6 +38,15 @@ public class MainActivity extends Activity {
     private static final String CREDIT_LINK = "https://arifnurrohim.my.id/";
 
     private Palette p;
+
+    private int mode = Settings.MODE_AUTO;
+
+    private View statsView;
+    private View settingsView;
+    private Tab tabStats;
+    private Tab tabSettings;
+    private int activeTab = 0;
+    private final View[] modeRadio = new View[Settings.MODE_COUNT];
 
     private GaugeView gauge;
     private TextView percentView;
@@ -100,9 +110,10 @@ public class MainActivity extends Activity {
             }
             io.execute(() -> {
                 try {
+                    final int currentMode = mode;
                     BatteryData quick = null;
                     try {
-                        quick = BatteryReader.read(MainActivity.this, false);
+                        quick = BatteryReader.read(MainActivity.this, currentMode, false);
                     } catch (Throwable ignored) {
                     }
                     if (quick != null) {
@@ -116,7 +127,7 @@ public class MainActivity extends Activity {
 
                     BatteryData full = null;
                     try {
-                        full = BatteryReader.read(MainActivity.this, true);
+                        full = BatteryReader.read(MainActivity.this, currentMode, true);
                     } catch (Throwable ignored) {
                     }
                     if (full != null) {
@@ -141,13 +152,15 @@ public class MainActivity extends Activity {
         boolean dark = (getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         p = Palette.of(dark);
+        mode = Settings.mode(this);
 
         configureWindow(dark);
 
         ui = new Handler(Looper.getMainLooper());
         io = Executors.newSingleThreadExecutor();
 
-        setContentView(buildUi());
+        setContentView(buildShell());
+        updateModeRadios();
 
         try {
             Shizuku.addBinderReceivedListenerSticky(shizukuBinderListener);
@@ -176,6 +189,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         running = true;
+        if (mode == Settings.MODE_AUTO || mode == Settings.MODE_SHIZUKU) {
+            ShizukuSupport.requestPermission();
+        }
         ui.removeCallbacks(tick);
         tick.run();
     }
@@ -252,6 +268,329 @@ public class MainActivity extends Activity {
         scroll.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return scroll;
+    }
+
+    private View buildShell() {
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(p.base);
+
+        FrameLayout host = new FrameLayout(this);
+        statsView = buildUi();
+        settingsView = buildSettingsView();
+        host.addView(statsView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        host.addView(settingsView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        settingsView.setVisibility(View.GONE);
+
+        shell.addView(host, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        shell.addView(bottomBar(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        showTab(0);
+        return shell;
+    }
+
+    private View bottomBar() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackgroundColor(p.mantle);
+
+        View line = new View(this);
+        line.setBackgroundColor(withAlpha(p.surface1, 160));
+        outer.addView(line, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(dp(12), dp(4), dp(12), dp(8));
+
+        tabStats = tab("Stats", 0);
+        tabSettings = tab("Settings", 1);
+        bar.addView(tabStats.view, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(tabSettings.view, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        outer.addView(bar, matchWrap());
+        return outer;
+    }
+
+    private Tab tab(String name, final int index) {
+        Tab tab = new Tab();
+
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setGravity(Gravity.CENTER_HORIZONTAL);
+        view.setPadding(0, dp(6), 0, 0);
+        view.setClickable(true);
+        view.setFocusable(true);
+
+        View indicator = new View(this);
+        LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(dp(22), dp(3));
+        indicatorParams.bottomMargin = dp(6);
+        view.addView(indicator, indicatorParams);
+
+        TextView label = text(name, 12f, p.overlay1, true);
+        view.addView(label);
+
+        view.setOnClickListener(v -> showTab(index));
+
+        tab.view = view;
+        tab.label = label;
+        tab.indicator = indicator;
+        return tab;
+    }
+
+    private void showTab(int index) {
+        activeTab = index;
+        if (statsView != null) {
+            statsView.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
+        }
+        if (settingsView != null) {
+            settingsView.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
+        }
+        if (tabStats != null) {
+            styleTab(tabStats, index == 0);
+        }
+        if (tabSettings != null) {
+            styleTab(tabSettings, index == 1);
+        }
+        if (index == 1) {
+            updateModeRadios();
+        }
+    }
+
+    private void styleTab(Tab tab, boolean active) {
+        tab.label.setTextColor(active ? p.mauve : p.overlay1);
+        GradientDrawable indicator = new GradientDrawable();
+        indicator.setColor(active ? p.mauve : 0x00000000);
+        indicator.setCornerRadius(dp(2));
+        tab.indicator.setBackground(indicator);
+    }
+
+    private View buildSettingsView() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(p.base);
+        scroll.setVerticalScrollBarEnabled(false);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(18), dp(20), dp(30));
+
+        root.addView(settingsHero(), matchWrap());
+
+        settingsSection(root, "Data source");
+        LinearLayout modeCard = settingsCard();
+        for (int i = 0; i < Settings.MODE_COUNT; i++) {
+            if (i > 0) {
+                settingsDivider(modeCard);
+            }
+            modeCard.addView(modeRow(i));
+        }
+        root.addView(modeCard, matchWrap());
+
+        settingsSection(root, "About");
+        LinearLayout about = settingsCard();
+        about.addView(infoRow("Developer", "Arif Nur Rohim"));
+        settingsDivider(about);
+        about.addView(infoRow("Version", "1.1"));
+        settingsDivider(about);
+        about.addView(linkRow("Website", "arifnurrohim.my.id", CREDIT_LINK));
+        root.addView(about, matchWrap());
+
+        root.addView(settingsCredit(), topMargin(matchWrap(), 18));
+
+        scroll.addView(root, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
+    private View settingsHero() {
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.HORIZONTAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setPadding(dp(18), dp(20), dp(18), dp(20));
+
+        GradientDrawable background = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{blend(p.surface0, p.mantle, 0.25f), p.mantle});
+        background.setCornerRadius(dp(24));
+        background.setStroke(dp(1), p.surface1);
+        hero.setBackground(background);
+
+        ImageView icon = new ImageView(this);
+        icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        icon.setPadding(dp(6), dp(6), dp(6), dp(6));
+        icon.setClipToOutline(true);
+        icon.setImageResource(R.mipmap.ic_launcher);
+        GradientDrawable iconBackground = new GradientDrawable();
+        iconBackground.setColor(p.mantle);
+        iconBackground.setCornerRadius(dp(18));
+        iconBackground.setStroke(dp(1), withAlpha(p.mauve, 110));
+        icon.setBackground(iconBackground);
+        hero.addView(icon, new LinearLayout.LayoutParams(dp(62), dp(62)));
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        columnParams.leftMargin = dp(16);
+        hero.addView(column, columnParams);
+
+        column.addView(text("Settings", 24f, p.text, true));
+        column.addView(text("BatteryStats preferences", 12f, p.subtext0, false),
+                topMargin(matchWrap(), 3));
+
+        TextView chip = text("v1.1", 10f, p.mauve, true);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(dp(9), dp(4), dp(9), dp(4));
+        GradientDrawable chipBackground = new GradientDrawable();
+        chipBackground.setColor(withAlpha(p.mauve, 34));
+        chipBackground.setCornerRadius(dp(9));
+        chip.setBackground(chipBackground);
+        column.addView(chip, topMargin(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT), 8));
+
+        return hero;
+    }
+
+    private void settingsSection(LinearLayout parent, String label) {
+        TextView view = text(label.toUpperCase(Locale.US), 10f, p.overlay1, true);
+        view.setLetterSpacing(0.14f);
+        view.setPadding(dp(6), 0, 0, 0);
+        LinearLayout.LayoutParams params = matchWrap();
+        params.topMargin = dp(24);
+        params.bottomMargin = dp(8);
+        parent.addView(view, params);
+    }
+
+    private LinearLayout settingsCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(16));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(p.mantle);
+        background.setCornerRadius(dp(20));
+        background.setStroke(dp(1), p.surface0);
+        card.setBackground(background);
+        return card;
+    }
+
+    private void settingsDivider(LinearLayout parent) {
+        View divider = new View(this);
+        divider.setBackgroundColor(p.surface0);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        params.topMargin = dp(8);
+        params.bottomMargin = dp(8);
+        parent.addView(divider, params);
+    }
+
+    private View modeRow(final int value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(6), dp(10), dp(6), dp(10));
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        row.addView(column, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        column.addView(text(Settings.label(value), 15f, p.text, true));
+        TextView subtitle = text(Settings.description(value), 12f, p.subtext0, false);
+        subtitle.setLineSpacing(dp(1), 1f);
+        column.addView(subtitle, topMargin(matchWrap(), 3));
+
+        View radio = new View(this);
+        LinearLayout.LayoutParams radioParams = new LinearLayout.LayoutParams(dp(20), dp(20));
+        radioParams.leftMargin = dp(12);
+        row.addView(radio, radioParams);
+        modeRadio[value] = radio;
+
+        row.setOnClickListener(v -> selectMode(value));
+        return row;
+    }
+
+    private void updateModeRadios() {
+        for (int i = 0; i < modeRadio.length; i++) {
+            View radio = modeRadio[i];
+            if (radio == null) {
+                continue;
+            }
+            GradientDrawable background = new GradientDrawable();
+            background.setShape(GradientDrawable.OVAL);
+            if (i == mode) {
+                background.setColor(p.mauve);
+            } else {
+                background.setColor(0x00000000);
+                background.setStroke(dp(1), p.surface2);
+            }
+            radio.setBackground(background);
+        }
+    }
+
+    private void selectMode(int value) {
+        if (mode == value) {
+            return;
+        }
+        mode = value;
+        Settings.setMode(this, value);
+        updateModeRadios();
+        if (value == Settings.MODE_AUTO || value == Settings.MODE_SHIZUKU) {
+            ShizukuSupport.requestPermission();
+        }
+        refreshNow();
+    }
+
+    private View infoRow(String label, String value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(6), dp(12), dp(6), dp(12));
+
+        TextView name = text(label, 13f, p.overlay1, false);
+        row.addView(name, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView content = text(value, 13f, p.text, false);
+        content.setGravity(Gravity.END);
+        row.addView(content, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
+    private View linkRow(String label, String value, final String url) {
+        View row = infoRow(label, value);
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (Exception ignored) {
+            }
+        });
+        return row;
+    }
+
+    private View settingsCredit() {
+        SpannableString credit = new SpannableString(CREDIT);
+        credit.setSpan(new ForegroundColorSpan(p.lavender), 11, credit.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView view = text(credit, 12f, p.overlay1, false);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(dp(12), dp(8), dp(12), dp(8));
+        view.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(CREDIT_LINK)));
+            } catch (Exception ignored) {
+            }
+        });
+        return view;
     }
 
     private View header() {
@@ -712,6 +1051,12 @@ public class MainActivity extends Activity {
 
     private static boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
+    }
+
+    private static final class Tab {
+        LinearLayout view;
+        TextView label;
+        View indicator;
     }
 
     private static final class Stat {

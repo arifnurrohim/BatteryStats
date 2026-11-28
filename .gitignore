@@ -14,4 +14,5 @@ env_*
 # Local/temporary files
 *.log
 keyinfo*.txt
+notes.txt
 inspect/

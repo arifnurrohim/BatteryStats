@@ -13,6 +13,8 @@ A small, dependency-light Android app that shows detailed battery information â€
   2. `sysfs` (`/sys/class/power_supply/battery/`)
   3. Root shell
   4. Shizuku (optional, no root)
+- Bottom navigation with a **Stats** screen and a **Settings** screen.
+- Selectable data-source mode: **Auto**, **Non-root**, **Shizuku**, or **Root**.
 - Light/dark theme that follows the system.
 
 ## Requirements

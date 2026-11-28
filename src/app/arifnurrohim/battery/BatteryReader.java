@@ -63,7 +63,7 @@ final class BatteryReader {
     private BatteryReader() {
     }
 
-    static BatteryData read(Context context, boolean allowRoot) {
+    static BatteryData read(Context context, int mode, boolean deep) {
         BatteryData d = new BatteryData();
         fillFromBatteryManager(context, d);
 
@@ -71,12 +71,22 @@ final class BatteryReader {
         if (sysfs != null) {
             applySysfs(d, sysfs);
             d.source = BatteryData.SOURCE_SYSFS;
-        } else if (allowRoot) {
-            BatteryData root = rootCached();
-            if (root != null) {
-                mergeRoot(d, root);
-                d.source = BatteryData.SOURCE_ROOT;
-            } else {
+        }
+
+        if (deep && mode != Settings.MODE_NON_ROOT) {
+            boolean tryRoot = mode == Settings.MODE_ROOT
+                    || (mode == Settings.MODE_AUTO && sysfs == null);
+            boolean tryShizuku = mode == Settings.MODE_SHIZUKU
+                    || (mode == Settings.MODE_AUTO && sysfs == null);
+
+            if (tryRoot) {
+                BatteryData root = rootCached();
+                if (root != null) {
+                    mergeRoot(d, root);
+                    d.source = BatteryData.SOURCE_ROOT;
+                }
+            }
+            if (tryShizuku && d.source != BatteryData.SOURCE_ROOT) {
                 BatteryData shizuku = ShizukuSupport.readCached();
                 if (shizuku != null) {
                     mergeRoot(d, shizuku);
