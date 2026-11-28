@@ -29,6 +29,9 @@ jobs:
         with:
           packages: "platforms;android-34 build-tools;34.0.0"
 
+      - name: Add Android build tools to PATH
+        run: echo "$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_PATH"
+
       - name: Build
         env:
           ANDROID_JAR: ${{ env.ANDROID_HOME }}/platforms/android-34/android.jar
